@@ -68,9 +68,12 @@ chrome.commands.onCommand.addListener(async (command) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === 'triggerLogin') {
-    const { tabId, tabUrl, config } = message;
+    const { tabId, config } = message;
     (async () => {
       try {
+        // Use the tab's live URL: the popup's captured URL goes stale if the
+        // page navigates while the popup stays open (e.g. login → SSO/OTP).
+        const tabUrl = (await chrome.tabs.get(tabId)).url || message.tabUrl;
         await chrome.scripting.executeScript({ target: { tabId }, files: ['totp.js'] });
         // If the current URL matches a step in this config, run that step
         const step = tabUrl && config.loginSteps?.find(
