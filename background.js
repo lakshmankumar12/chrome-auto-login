@@ -166,13 +166,27 @@ function performStep(config, step) {
   }
 
   function findSubmitButton() {
+    // 1. Explicit selector from config wins.
+    if (config.submitSelector) {
+      const el = document.querySelector(config.submitSelector);
+      if (el) return el;
+    }
+    // 2. Prefer visible buttons labelled like a login action, so we don't hit
+    //    the first random submit button on the page (e.g. AWS "Provide feedback").
+    const isVisible = el => !el.disabled && el.offsetParent !== null &&
+      getComputedStyle(el).visibility !== 'hidden';
+    const isSubmit = el => el.tagName === 'INPUT' ||
+      (el.getAttribute('type') || 'submit').toLowerCase() === 'submit';
+    const label = el => (el.textContent || el.value || '').trim();
+    const LOGIN_RE = /^(sign.?in|log.?in|verify|continue|next|submit|proceed|confirm)\b/i;
+    const candidates = Array.from(
+      document.querySelectorAll('button, input[type="submit"]')
+    ).filter(isVisible);
     return (
-      document.querySelector('button[type="submit"]') ||
-      document.querySelector('input[type="submit"]') ||
-      document.querySelector('button:not([type="button"])') ||
-      Array.from(document.querySelectorAll('button')).find(b =>
-        /sign.?in|log.?in|continue|next|submit/i.test(b.textContent)
-      )
+      candidates.find(b => isSubmit(b) && LOGIN_RE.test(label(b))) ||
+      candidates.find(b => LOGIN_RE.test(label(b))) ||
+      candidates.find(isSubmit) ||
+      document.querySelector('button[type="submit"], input[type="submit"]')
     );
   }
 
@@ -528,13 +542,27 @@ function performLogin(config) {
 
   // ── Utility: find submit button ───────────────────────────────────────────
   function findSubmitButton() {
+    // 1. Explicit selector from config wins.
+    if (config.submitSelector) {
+      const el = document.querySelector(config.submitSelector);
+      if (el) return el;
+    }
+    // 2. Prefer visible buttons labelled like a login action, so we don't hit
+    //    the first random submit button on the page (e.g. AWS "Provide feedback").
+    const isVisible = el => !el.disabled && el.offsetParent !== null &&
+      getComputedStyle(el).visibility !== 'hidden';
+    const isSubmit = el => el.tagName === 'INPUT' ||
+      (el.getAttribute('type') || 'submit').toLowerCase() === 'submit';
+    const label = el => (el.textContent || el.value || '').trim();
+    const LOGIN_RE = /^(sign.?in|log.?in|verify|continue|next|submit|proceed|confirm)\b/i;
+    const candidates = Array.from(
+      document.querySelectorAll('button, input[type="submit"]')
+    ).filter(isVisible);
     return (
-      document.querySelector('button[type="submit"]') ||
-      document.querySelector('input[type="submit"]') ||
-      document.querySelector('button:not([type="button"])') ||
-      Array.from(document.querySelectorAll('button')).find(b =>
-        /sign.?in|log.?in|continue|next|submit/i.test(b.textContent)
-      )
+      candidates.find(b => isSubmit(b) && LOGIN_RE.test(label(b))) ||
+      candidates.find(b => LOGIN_RE.test(label(b))) ||
+      candidates.find(isSubmit) ||
+      document.querySelector('button[type="submit"], input[type="submit"]')
     );
   }
 

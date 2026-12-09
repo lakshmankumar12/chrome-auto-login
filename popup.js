@@ -206,6 +206,7 @@ async function init() {
       document.getElementById('username-sel').value = cfg.usernameSelector || '';
       document.getElementById('password-sel').value = cfg.passwordSelector || '';
       document.getElementById('totp-sel').value = cfg.totpSelector || '';
+      document.getElementById('submit-sel').value = cfg.submitSelector || '';
       document.getElementById('login-steps').value = stepsToText(cfg.loginSteps);
       dot.classList.add('enabled');
     }
@@ -231,6 +232,7 @@ document.getElementById('btn-save').addEventListener('click', async () => {
     usernameSelector: document.getElementById('username-sel').value.trim(),
     passwordSelector: document.getElementById('password-sel').value.trim(),
     totpSelector: document.getElementById('totp-sel').value.trim(),
+    submitSelector: document.getElementById('submit-sel').value.trim(),
   };
 
   if (!config.username || !config.password) {
@@ -250,7 +252,7 @@ document.getElementById('btn-clear').addEventListener('click', async () => {
   if (!configKey) return;
   if (!confirm(`Clear config for ${configKey}?`)) return;
   await deleteConfig(configKey);
-  ['username','password','totp-secret','login-steps','username-sel','password-sel','totp-sel']
+  ['username','password','totp-secret','login-steps','username-sel','password-sel','totp-sel','submit-sel']
     .forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('status-dot').className = 'tab-dot';
   showToast('Cleared', '');
@@ -269,6 +271,7 @@ document.getElementById('btn-login-now').addEventListener('click', async () => {
     usernameSelector: document.getElementById('username-sel').value.trim(),
     passwordSelector: document.getElementById('password-sel').value.trim(),
     totpSelector: document.getElementById('totp-sel').value.trim(),
+    submitSelector: document.getElementById('submit-sel').value.trim(),
   };
 
   if (!config.username || !config.password) {
