@@ -140,6 +140,17 @@ The **TOTP** tab lets you preview your live 2FA code with a countdown timer — 
 
 The **Sites** tab lists all saved configs. Click the trash icon to delete a config.
 
+### Export / Import
+
+Under **Backup** on the Sites tab:
+
+- **Export** downloads every saved config as one JSON file.
+  - By default, secrets are left out: a saved password becomes `"pass"` and a saved TOTP secret becomes `"totpkey"`.
+  - Turn on **Include secrets** to export the real values. Anyone who has that file can log in as you, so store it carefully.
+- **Import** loads a file made by Export and **adds** its sites to the ones you have. Sites not in the file are kept, so you can edit the JSON down to just the sites you want to share or restore.
+  - A site with the same config key is replaced. You're asked to confirm first, and the dialog lists those sites.
+  - A `"pass"` / `"totpkey"` placeholder keeps the secret already saved for that config key. If there is none, the placeholder is stored and the site shows **⚠ secrets needed** with a yellow dot. Open that site and enter the real password and TOTP secret.
+
 ---
 
 ## Notes

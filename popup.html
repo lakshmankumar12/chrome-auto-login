@@ -570,6 +570,25 @@
   <div class="sites-list" id="sites-list">
     <div class="empty-state">No sites configured yet.</div>
   </div>
+
+  <div class="divider"></div>
+
+  <div class="section-label">Backup</div>
+  <div class="toggle-row">
+    <div>
+      <div class="toggle-label">Include secrets</div>
+      <div class="toggle-sub">Off: passwords and TOTP keys export as "pass" / "totpkey"</div>
+    </div>
+    <label class="switch" style="margin:0">
+      <input type="checkbox" id="export-secrets" />
+      <span class="slider"></span>
+    </label>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-secondary" id="btn-export">Export</button>
+    <button class="btn btn-secondary" id="btn-import">Import</button>
+  </div>
+  <input type="file" id="import-file" accept=".json,application/json" style="display:none" />
 </div>
 
 <!-- Toast -->

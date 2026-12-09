@@ -371,15 +371,16 @@ async function renderSitesList() {
 
   list.innerHTML = domains.map(domain => {
     const cfg = configs[domain];
+    const missing = hasPlaceholderSecrets(cfg);
     return `
       <div class="site-item">
-        <div class="site-dot on"></div>
+        <div class="site-dot ${missing ? 'paused' : 'on'}"></div>
         <div class="site-info">
-          <div class="site-domain">${domain}</div>
-          <div class="site-user">${cfg.username || '—'} ${cfg.totpSecret ? '· TOTP ✓' : ''}</div>
+          <div class="site-domain">${escapeHtml(domain)}</div>
+          <div class="site-user">${escapeHtml(cfg.username || '—')} ${cfg.totpSecret ? '· TOTP ✓' : ''}${missing ? ' · ⚠ secrets needed' : ''}</div>
         </div>
         <div class="site-actions">
-          <button class="icon-btn del" title="Delete" data-action="delete" data-domain="${domain}">
+          <button class="icon-btn del" title="Delete" data-action="delete" data-domain="${escapeHtml(domain)}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/>
             </svg>
@@ -403,3 +404,135 @@ async function renderSitesList() {
     });
   });
 }
+
+
+// ─── Export / Import ──────────────────────────────────────────────────────────
+
+const EXPORT_FORMAT = 'autologin-export';
+const EXPORT_VERSION = 1;
+const PASSWORD_PLACEHOLDER = 'pass';
+const TOTP_PLACEHOLDER = 'totpkey';
+const STRING_FIELDS = ['username', 'password', 'totpSecret',
+  'usernameSelector', 'passwordSelector', 'totpSelector', 'submitSelector'];
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function hasPlaceholderSecrets(cfg) {
+  return cfg.password === PASSWORD_PLACEHOLDER || cfg.totpSecret === TOTP_PLACEHOLDER;
+}
+
+document.getElementById('btn-export').addEventListener('click', async () => {
+  const withSecrets = document.getElementById('export-secrets').checked;
+  const configs = await getAllConfigs();
+
+  const out = {};
+  for (const [key, cfg] of Object.entries(configs)) {
+    const c = { ...cfg };
+    if (!withSecrets) {
+      // Keep empty fields empty, so import doesn't invent a TOTP step
+      if (c.password) c.password = PASSWORD_PLACEHOLDER;
+      if (c.totpSecret) c.totpSecret = TOTP_PLACEHOLDER;
+    }
+    out[key] = c;
+  }
+
+  const data = {
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    exportedAt: new Date().toISOString(),
+    includesSecrets: withSecrets,
+    configs: out,
+  };
+
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `autologin-config-${new Date().toISOString().slice(0, 10)}${withSecrets ? '-with-secrets' : ''}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  showToast(`Exported ${Object.keys(out).length} site(s)`, 'success');
+});
+
+document.getElementById('btn-import').addEventListener('click', () => {
+  const input = document.getElementById('import-file');
+  input.value = '';
+  input.click();
+});
+
+/** Validate one imported config and keep only known fields. Returns null if unusable. */
+function sanitizeConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null;
+  const out = {};
+  for (const f of STRING_FIELDS) {
+    out[f] = typeof cfg[f] === 'string' ? cfg[f] : '';
+  }
+  out.loginSteps = Array.isArray(cfg.loginSteps)
+    ? cfg.loginSteps
+        .filter(s => s && typeof s.urlPattern === 'string' && typeof s.action === 'string')
+        .map(s => {
+          const step = { urlPattern: s.urlPattern, action: s.action };
+          if (typeof s.linkText === 'string' && s.linkText) step.linkText = s.linkText;
+          return step;
+        })
+    : [];
+  return out;
+}
+
+document.getElementById('import-file').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    showToast('Not a valid JSON file', 'error');
+    return;
+  }
+
+  const incoming = data?.format === EXPORT_FORMAT ? data.configs : null;
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+    showToast('Not an AutoLogin export', 'error');
+    return;
+  }
+
+  const existing = await getAllConfigs();
+  const keys = Object.keys(incoming).filter(k => k.trim());
+  const overwriting = keys.filter(k => existing[k]);
+
+  let msg = `Import ${keys.length} site(s)? Other saved sites are kept.`;
+  if (overwriting.length) {
+    msg += `\n\nThese will be replaced:\n${overwriting.join('\n')}`;
+  }
+  if (!confirm(msg)) return;
+
+  let imported = 0, needSecrets = 0;
+  for (const key of keys) {
+    const cfg = sanitizeConfig(incoming[key]);
+    if (!cfg) continue;
+    const prev = existing[key];
+    // A placeholder means "secret not exported": keep the one already saved here
+    if (cfg.password === PASSWORD_PLACEHOLDER && prev?.password) cfg.password = prev.password;
+    if (cfg.totpSecret === TOTP_PLACEHOLDER && prev?.totpSecret) cfg.totpSecret = prev.totpSecret;
+    if (hasPlaceholderSecrets(cfg)) needSecrets++;
+    existing[key] = cfg;
+    imported++;
+  }
+
+  await chrome.storage.local.set({ siteConfigs: existing });
+  renderSitesList();
+  init(); // refresh the Config tab if the current site was imported
+
+  showToast(
+    needSecrets ? `Imported ${imported} · ${needSecrets} need secrets` : `Imported ${imported} site(s) ✓`,
+    needSecrets ? '' : 'success'
+  );
+});
